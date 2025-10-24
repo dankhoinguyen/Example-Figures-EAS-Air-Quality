@@ -1,0 +1,248 @@
+---
+title: "Example Data 10/23"
+output:
+  pdf_document: default
+  html_document: default
+date: "2025-10-24"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE)
+library(tidyverse)
+library(lubridate)
+library(openair)
+```
+
+## Load Data
+
+```{r load-data, message=FALSE}
+# Define file paths
+data_dir <- "data-20251017T174301Z-1-001/data"
+met_file <- file.path(data_dir, "met", "hartford_met.csv")
+aq_file <- file.path(data_dir, "quant_aq", "MOD-00415-Hartford.csv")
+
+# Load Hartford meteorological data
+hartford_met <- read_csv(met_file, show_col_types = FALSE)
+
+# Load Hartford air quality data
+hartford_aq <- read_csv(aq_file, show_col_types = FALSE)
+
+# Prepare air quality data for openair 
+hartford_openair <- hartford_aq %>%
+  select(timestamp_local, pm1, pm25, pm10, co, no, no2, o3, temp, rh) %>%
+  rename(date = timestamp_local) %>%
+  mutate(date_hour = floor_date(date, "hour"))
+
+# Prepare meteorological data and round to hourly
+met_hourly <- hartford_met %>%
+  mutate(date_hour = floor_date(valid, "hour")) %>%
+  rename(ws = sped, wd = drct, temp_met = tmpc) %>%
+  select(date_hour, ws, wd, temp_met)
+
+# Join air quality and meteorological data
+hartford_openair <- hartford_openair %>%
+  left_join(met_hourly, by = "date_hour")
+
+# Aggregate to hourly averages 
+hartford_openair <- hartford_openair %>%
+  group_by(date_hour) %>%
+  summarise(
+    pm1 = mean(pm1, na.rm = TRUE),
+    pm25 = mean(pm25, na.rm = TRUE),
+    pm10 = mean(pm10, na.rm = TRUE),
+    co = mean(co, na.rm = TRUE),
+    no = mean(no, na.rm = TRUE),
+    no2 = mean(no2, na.rm = TRUE),
+    o3 = mean(o3, na.rm = TRUE),
+    temp = mean(temp, na.rm = TRUE),
+    rh = mean(rh, na.rm = TRUE),
+    ws = mean(ws, na.rm = TRUE),
+    wd = mean(wd, na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  rename(date = date_hour) %>%
+  mutate(across(c(pm1, pm25, pm10, co, no, no2, o3), ~ifelse(is.nan(.), NA, .))) %>%
+  filter(!is.na(date))
+```
+
+## Question 1: When was air pollution bad?
+
+#### Multiple Pollutants Time Series
+
+```{r timeplot-multi, fig.width=12, fig.height=8}
+timePlot(hartford_openair, 
+         pollutant = c("pm25", "o3", "no2"),
+         main = "Hartford Air Pollutants Over Time",
+         y.relation = "free")
+```
+
+#### PM2.5 Detailed Time Plot
+
+```{r timeplot-pm25, fig.width=12, fig.height=5}
+timePlot(hartford_openair, 
+         pollutant = "pm25",
+         main = "Hartford PM2.5 Time Series",
+         avg.time = "day")
+```
+
+### Calendar Plot - Visual calendar showing daily pollution levels
+
+#### PM2.5 Calendar Plot
+
+```{r calendarplot-pm25, fig.width=10, fig.height=8}
+calendarPlot(hartford_openair, 
+             pollutant = "pm25",
+             main = "Hartford PM2.5 Daily Average Calendar")
+```
+
+#### Ozone Calendar Plot
+
+```{r calendarplot-o3, fig.width=10, fig.height=8}
+calendarPlot(hartford_openair, 
+             pollutant = "o3",
+             main = "Hartford O3 Daily Average Calendar")
+```
+
+#### NO2 Calendar Plot
+
+```{r calendarplot-no2, fig.width=10, fig.height=8}
+calendarPlot(hartford_openair, 
+             pollutant = "no2",
+             main = "Hartford NO2 Daily Average Calendar")
+```
+
+------------------------------------------------------------------------
+
+## Question 2 (MVP): When was air pollution typically bad?
+
+#### PM2.5 Time Variation
+
+```{r timevars-pm25, fig.width=12, fig.height=8}
+timeVariation(hartford_openair, 
+              pollutant = "pm25",
+              main = "Hartford PM2.5 Temporal Patterns")
+```
+
+#### Ozone (O3) Time Variation
+
+```{r timevars-o3, fig.width=12, fig.height=8}
+timeVariation(hartford_openair, 
+              pollutant = "o3",
+              main = "Hartford O3 Temporal Patterns")
+```
+
+#### Nitrogen Dioxide (NO2) Time Variation
+
+```{r timevars-no2, fig.width=12, fig.height=8}
+timeVariation(hartford_openair, 
+              pollutant = "no2",
+              main = "Hartford NO2 Temporal Patterns")
+```
+
+### Trend Level Analysis
+
+The `trendLevel` function shows how pollution levels change over time with a color-coded heat map.
+
+#### PM2.5 Trend Level
+
+```{r trendlevel-pm25, fig.width=10, fig.height=6}
+trendLevel(hartford_openair, 
+           pollutant = "pm25",
+           main = "Hartford PM2.5 Trends Over Time")
+```
+
+#### Ozone Trend Level
+
+```{r trendlevel-o3, fig.width=10, fig.height=6}
+trendLevel(hartford_openair, 
+           pollutant = "o3",
+           main = "Hartford O3 Trends Over Time")
+```
+
+#### NO2 Trend Level
+
+```{r trendlevel-no2, fig.width=10, fig.height=6}
+trendLevel(hartford_openair, 
+           pollutant = "no2",
+           main = "Hartford NO2 Trends Over Time")
+```
+
+------------------------------------------------------------------------
+
+## Question 3: Where does air pollution appear to be coming from?
+
+#### PM2.5 Polar Plot
+
+```{r polarplot-pm25, fig.width=8, fig.height=8}
+polarPlot(hartford_openair, 
+          pollutant = "pm25",
+          main = "Hartford PM2.5 by Wind Direction & Speed")
+```
+
+#### Ozone Polar Plot
+
+```{r polarplot-o3, fig.width=8, fig.height=8}
+polarPlot(hartford_openair, 
+          pollutant = "o3",
+          main = "Hartford O3 by Wind Direction & Speed")
+```
+
+#### NO2 Polar Plot
+
+```{r polarplot-no2, fig.width=8, fig.height=8}
+polarPlot(hartford_openair, 
+          pollutant = "no2",
+          main = "Hartford NO2 by Wind Direction & Speed")
+```
+
+### Pollution Rose - Shows wind direction when pollution is high
+
+#### PM2.5 Pollution Rose
+
+```{r pollrose-pm25, fig.width=8, fig.height=8}
+pollutionRose(hartford_openair, 
+              pollutant = "pm25",
+              main = "Hartford PM2.5 Pollution Rose")
+```
+
+#### Ozone Pollution Rose
+
+```{r pollrose-o3, fig.width=8, fig.height=8}
+pollutionRose(hartford_openair, 
+              pollutant = "o3",
+              main = "Hartford O3 Pollution Rose")
+```
+
+#### NO2 Pollution Rose
+
+```{r pollrose-no2, fig.width=8, fig.height=8}
+pollutionRose(hartford_openair, 
+              pollutant = "no2",
+              main = "Hartford NO2 Pollution Rose")
+```
+
+### Percentile Rose - Shows pollution by percentile and wind direction
+
+#### PM2.5 Percentile Rose
+
+```{r percentilerose-pm25, fig.width=8, fig.height=8}
+percentileRose(hartford_openair, 
+               pollutant = "pm25",
+               main = "Hartford PM2.5 Percentile Rose")
+```
+
+#### Ozone Percentile Rose
+
+```{r percentilerose-o3, fig.width=8, fig.height=8}
+percentileRose(hartford_openair, 
+               pollutant = "o3",
+               main = "Hartford O3 Percentile Rose")
+```
+
+#### NO2 Percentile Rose
+
+```{r percentilerose-no2, fig.width=8, fig.height=8}
+percentileRose(hartford_openair, 
+               pollutant = "no2",
+               main = "Hartford NO2 Percentile Rose")
+```
